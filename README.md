@@ -1,130 +1,52 @@
-# 🟩 VoxelCraft
+# Knockabout
 
-### ▶️ [PLAY VOXELCRAFT FREE IN YOUR BROWSER](https://emadkassemdir-ai.github.io/token-gatekeeper/) — no download, works on desktop, tablet and phone
+**[Play it in your browser](https://emadkassemdir-ai.github.io/token-gatekeeper/)**. Free, nothing to install, works on desktop, tablet and phone.
 
-**VoxelCraft** is a free Minecraft-style voxel sandbox game that runs entirely
-in the browser: infinite worlds, survival & creative modes, crafting, mining,
-villages with villagers and iron golems, the Nether and the End, the Ender
-Dragon and Wither boss fights, redstone contraptions, enchanting, brewing, and
-4-player online multiplayer with a one-click server browser.
+You are a painted wooden peg doll, three inches tall, in a house full of giant toys.
 
-A massively-featured, performance-optimized 3D block sandbox engine — built
-from scratch with **Vite** + **Three.js**, no game engine and no backend.
-Runs entirely in the browser and deploys to static hosting (GitHub Pages).
+| Game | What you do |
+| --- | --- |
+| **Shelf Scramble** | Three obstacle courses with checkpoints, medals and best times |
+| **Bath Time** | Climb a new tower of toys each time while the water rises |
+| **Jam Tag** | Pass the jam on before the timer runs out, against bots or friends |
+| **Marble Works** | Build a marble factory pad by pad; progress is saved |
+| **Workshop** | Build your own levels, test them, and share them as a link |
 
-## ✨ Features
+Buttons you collect buy hats. There is no real money anywhere in the game.
 
-- **World** — chunked `InstancedMesh` renderer with per-chunk frustum culling
-  and exposed-block culling; pure-JS seeded Perlin/Simplex noise. Six biomes
-  (plains, desert, mountain w/ snowy peaks, snowy forest, jungle, ocean),
-  caves, depth-gated ores (coal → iron → gold → diamond), villages, and a
-  day/night cycle.
-- **Player** — first-person PointerLock controller, AABB collision, gravity,
-  variable-height jump, fly mode and swimming. Full on-screen **touch controls**
-  (joystick, drag-to-look, hold-to-mine, tap-to-place) with iPad safe-area
-  support.
-- **Survival & Creative** — 27-slot inventory + inventory screen, avatar
-  customization, health / hunger / armor bars. Creative has an infinite palette.
-- **Crafting & Smelting** — crafting table + furnace; tool tiers
-  (wood → stone → iron → gold → diamond pickaxe/axe/sword), armor sets, and food
-  cooking. Mining speed scales with tool tier.
-- **Mobs & Combat** — zombies, creepers (5-heart explosion + craters), and
-  passive cows / sheep / fish / squid that drop food. Armor reduces damage; raw
-  food can poison you.
-- **Worlds** — multiple saved worlds, a *Create World* flow with a seed,
-  game mode, difficulty (peaceful → hardcore, with permadeath) and a cheats
-  toggle.
-- **Multiplayer** — WebRTC peer-to-peer for up to **4 players** with serverless
-  copy-paste signalling; synced player positions, block edits and chat, with 3D
-  remote avatars.
+## Controls
 
-## 🚀 Run it
+| | Desktop | Touch |
+| --- | --- | --- |
+| Move | `WASD` or arrows | Slide your left thumb |
+| Look | Mouse (click the game first), scroll to zoom | Slide your right thumb |
+| Jump | `Space`, hold to go higher | Jump button |
+| Emotes, last flag, chat | `1` to `4`, `R`, `T` | On-screen buttons |
+
+In the Workshop: drag to orbit, right-drag or Shift-drag to pan, arrows to nudge, `Q`/`E` for height, `R` to turn, `Ctrl+D` to copy, `Ctrl+Z` to undo.
+
+## Playing together
+
+**Play together** opens a room for up to eight people with a five-letter code. Browsers connect straight to each other over WebRTC, introduced by the free public PeerJS service, so players in a room can see each other's IP address: share codes only with people you know. Some strict school or office networks block these connections. Marble Works is single player.
+
+## Working on it
 
 ```bash
 npm install
-npm run dev      # local dev server
-npm run build    # production build into dist/
-npm run preview  # serve the production build
+npm run dev      # local server
+npm test         # physics, levels and sharing
+npm run build    # production build in dist/
 ```
 
-## 🎮 Controls
-
-**Desktop**
-
-| Action | Key |
-| --- | --- |
-| Move | `W` `A` `S` `D` |
-| Look | Mouse (click canvas to lock) |
-| Jump / fly up | `Space` |
-| Toggle fly | `F` |
-| Select hotbar | `1`–`9` / scroll |
-| Mine / attack | Hold left-click |
-| Place / eat / equip | Right-click |
-| Crafting | `E` · Furnace `G` · Inventory `I` · Chat `T` · Multiplayer `M` |
-
-**Touch** — left joystick to move, drag the right side to look, **hold** on the
-world to mine, **tap** to place; on-screen buttons for Jump / Fly / Down and
-Bag / Craft / Smelt / Multiplayer / Chat.
-
-## 🌐 Multiplayer (real-device testing)
-
-There is no server — peers connect directly with copy-paste codes:
-
-1. **Host:** open the Multiplayer menu (`M` / 🌐), *Host* tab → **Create
-   Invite** → copy the code to a friend (text/DM).
-2. **Guest:** *Join* tab → paste the invite → **Generate Reply** → send the
-   reply code back to the host.
-3. **Host:** paste the reply → **Connect Guest**. Repeat for up to 3 guests.
-
-Once connected you'll see each other move, share block edits, and chat. (P2P
-connectivity depends on the browser and network/NAT; a public STUN server is
-used for connection setup.)
-
-### Sign in with Google (optional)
-
-Players can sign in with Google so their Google display name becomes their
-multiplayer identity instead of a typed username. It's fully client-side and
-**off by default** — to enable it, create an OAuth **Client ID** in Google
-Cloud Console (add your site origin, e.g. your GitHub Pages URL, as an
-Authorized JavaScript origin) and expose it before the app script in
-`index.html`:
-
-```html
-<script>window.VOXELCRAFT_GOOGLE_CLIENT_ID = 'YOUR_ID.apps.googleusercontent.com';</script>
-```
-
-When no Client ID is set (or the Google SDK can't load), the button is hidden
-and the game falls back to a manual username. There's no backend, so the ID
-token isn't verified server-side — it's a convenience identity, not a security
-boundary.
-
-## 🧪 Cheats (25 commands)
-
-Enable **cheats** when creating a world, then open chat (`T`). Always available:
-`/help` `/seed` `/pos`. Cheat commands:
+The tests include bots that finish every built-in course and climb 25 random bath towers, so a layout change that makes a level impossible fails the build.
 
 ```
-/gamemode <survival|creative>   /difficulty <peaceful|easy|normal|hard|hardcore>
-/give <item> [n]   /giveall   /clear   /tp <x> <y> <z>   /home   /setspawn
-/heal   /sethealth <n>   /feed   /hurt <n>   /kill   /god   /fly
-/speed <n>   /noclip   /reach <n>   /time <day|noon|night|midnight|0-1>
-/spawn <mob> [n]   /killall   /smite
+src/sim/       movement, collision, level format, bots (no graphics)
+src/levels/    the built-in courses, bath generator and tag arena
+src/games/     the rules of each game
+src/workshop/  the level builder
+src/view/      toys, dolls, rooms and textures, all drawn in code
+src/net/       rooms
 ```
 
-## 🗂 Architecture
-
-```
-src/
-  main.js                 bootstrap + game loop
-  world/                  BlockTypes, ItemTypes, NoiseGenerator, World
-  state/                  Inventory, Crafting, Smelting, PlayerStats,
-                          Avatar, WorldStore, PlayerProfile
-  player/                 PhysicsEngine, InteractionEngine
-  entities/               Mob, EntityManager
-  net/                    Protocol, NetworkManager, RemotePlayers
-  ui/                     GameMenu, HUD, TouchControls, Chat, CraftingMenu,
-                          SmeltingMenu, InventoryScreen, AvatarEditor,
-                          MultiplayerMenu
-```
-
-Deployed to GitHub Pages via `.github/workflows/main.yml`.
+Pushing to the default branch tests, builds and deploys to GitHub Pages.

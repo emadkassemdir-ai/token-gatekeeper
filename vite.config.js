@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-// Build tooling pipeline for the voxel engine.
+// Build tooling pipeline for the game.
 // - Three.js is pre-bundled into its own chunk to keep the main bundle lean.
 // - Source maps are emitted for production debugging of the game loop.
 export default defineConfig({
@@ -9,7 +9,7 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    open: true
+    open: false
   },
   build: {
     target: 'es2020',

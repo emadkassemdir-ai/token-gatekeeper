@@ -1,19 +1,22 @@
 {
-  "name": "voxel-craft-engine",
-  "version": "1.0.0",
+  "name": "knockabout",
+  "version": "2.0.0",
   "private": true,
-  "description": "A massively expanded, performance-optimized 3D block-sandbox engine built with Vite and Three.js.",
+  "description": "A house full of small 3D games, with a level builder and rooms for friends. Vite and Three.js, no backend.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test test/sim.test.js"
   },
   "dependencies": {
     "peerjs": "^1.5.5",
     "three": "^0.160.0"
   },
   "devDependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/grandstander": "^5.3.1",
     "peer": "^1.0.2",
     "vite": "^5.0.0"
   }

@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
-  <!-- VoxelCraft grass block -->
-  <rect width="16" height="16" fill="#7a5230"/>
-  <rect y="0" width="16" height="5" fill="#4caf3f"/>
-  <rect x="1" y="4" width="2" height="2" fill="#4caf3f"/>
-  <rect x="5" y="4" width="3" height="2" fill="#4caf3f"/>
-  <rect x="11" y="4" width="2" height="2" fill="#4caf3f"/>
-  <rect x="2" y="8" width="2" height="2" fill="#5e3f24"/>
-  <rect x="9" y="10" width="3" height="2" fill="#5e3f24"/>
-  <rect x="5" y="12" width="2" height="2" fill="#8a6238"/>
-  <rect x="12" y="7" width="2" height="2" fill="#8a6238"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f7a6b"/><path d="M20 60c-3-12 4-20 7-28h10c3 8 10 16 7 28z" fill="#e5482d"/><path d="M19 48h26v7H19z" fill="#fff4df"/><circle cx="32" cy="23" r="14" fill="#e0ab72"/><circle cx="27" cy="22" r="2.2" fill="#33211a"/><circle cx="37" cy="22" r="2.2" fill="#33211a"/><path d="M27 28q5 5 10 0" fill="none" stroke="#33211a" stroke-width="2.2" stroke-linecap="round"/></svg>
