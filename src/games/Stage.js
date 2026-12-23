@@ -11,7 +11,7 @@ const v = new THREE.Vector3(), dir = new THREE.Vector3(), focus = new THREE.Vect
 export class Stage {
   constructor(app, level) {
     this.app = app; this.level = level;
-    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 420);
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 700);
     this.world = new World(level); this.models = new Map();
     this.scenery = buildScenery(this.scene, level.theme, { floor: level.floor });
     const hit = new Map([...this.world.solids, ...this.world.triggers].map((s) => [s.part, s]));
@@ -39,7 +39,7 @@ export class Stage {
   }
   emote(name) { this.doll.play(name); this.app.room?.say({ k: 'emote', e: name }); }
 
-  puff(pos, color = '#fff4df', n = 9) {
+  puff(pos, color = '#ffffff', n = 9) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true });
     const g = new THREE.Group(); g.position.copy(pos); g.userData.t = 0;
     for (let i = 0; i < n; i++) { const m = new THREE.Mesh(PUFF, mat); const a = i / n * Math.PI * 2; m.userData.v = new THREE.Vector3(Math.sin(a) * (1.5 + (i % 3)), 1.4 + (i % 4), Math.cos(a) * (1.5 + (i % 3))); g.add(m); }
@@ -62,13 +62,13 @@ export class Stage {
 
     for (const [s, m] of this.models) {
       if (s.moving) { m.position.copy(s.pos); m.quaternion.copy(s.quat); }
-      if (s.kind === 'cracker') { m.visible = !s.off; m.position.x = s.pos.x + (s.crumble && !s.off ? Math.sin(this.time * 70) * 0.05 : 0); }
-      if (s.kind === 'button') { m.visible = !s.taken; m.rotation.y = this.time * 2.2; m.position.y = s.pos.y + Math.sin(this.time * 2 + s.pos.x) * 0.12; }
-      if (s.kind === 'flag') { const c = m.getObjectByName('cloth'); c.rotation.y = Math.sin(this.time * 2.4) * 0.22; c.position.y += ((s.raised ? 0.45 : -0.7) - c.position.y) * Math.min(1, dt * 7); }
-      if (s.kind === 'bell' && s.rung) m.getObjectByName('swing').rotation.z = Math.sin(this.time * 9) * 0.5;
+      if (s.kind === 'faller') { m.visible = !s.off; m.position.x = s.pos.x + (s.crumble && !s.off ? Math.sin(this.time * 70) * 0.05 : 0); }
+      if (s.kind === 'coin') { m.visible = !s.taken; m.rotation.y = this.time * 2.2; m.position.y = s.pos.y + Math.sin(this.time * 2 + s.pos.x) * 0.12; }
+      if (s.kind === 'flag') { const f = m.getObjectByName('flag'), k = Math.min(1, dt * 8); f.scale.x += ((s.raised ? 1.25 : 1) * f.userData.k - f.scale.x) * k; f.rotation.y = s.raised ? Math.sin(this.time * 3) * 0.25 : 0; }
+      if (s.kind === 'finish') m.getObjectByName('swing').rotation.y = this.time * (s.rung ? 9 : 2);
     }
     for (const e of b.events.splice(0)) {
-      if (e === 'land') { sfx('land'); } else if (e !== 'jam' && e !== 'fall') sfx(e);
+      if (e === 'land') { sfx('land'); } else if (e !== 'lava' && e !== 'fall') sfx(e);
       this.onEvent?.(e);
     }
     for (const a of this.actors) { for (const e of a.body.events.splice(0)) this.onActorEvent?.(a, e); if (!a.puppet) this.pose(a.doll, a.body, dt); }

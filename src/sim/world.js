@@ -37,7 +37,7 @@ export class Solid {
     this.vel = new Vector3();
     this.spin = part.w || 0;
     this.moving = !!part.m || !!this.spin;
-    this.crumble = 0;   // seconds since a cracker was first stood on
+    this.crumble = 0;   // seconds since a faller was first stood on
     this.off = false;
   }
   place(t) {
@@ -168,22 +168,22 @@ export class World {
         c.set(b.pos.x, b.pos.y + (i ? HEIGHT - RADIUS : RADIUS), b.pos.z);
         const depth = push(s, c);
         if (depth <= 0) continue;
-        if (s.kind === 'jam') { hazard = true; continue; }
+        if (s.kind === 'lava') { hazard = true; continue; }
         s.velocityAt(c, sv);
         if (n.y > FLOOR_NORMAL && !i) {
           if (jumped && b.vel.y > sv.y) continue;
           b.pos.y += depth / n.y;                // straight up, so nobody slides off edges or ramps
-          if (s.kind === 'cushion') {
+          if (s.kind === 'bouncer') {
             b.vel.y = BOUNCE; b.sprung = true; b.coyote = 0; b.base.set(0, 0, 0); b.events.push('bounce');
             continue;
           }
-          if (s.kind === 'cracker' && !s.crumble) { s.crumble = 0.001; b.events.push('crack'); }
+          if (s.kind === 'faller' && !s.crumble) { s.crumble = 0.001; b.events.push('crack'); }
           b.grounded = true; b.ground = s; b.base.copy(sv);
         } else {
           b.pos.addScaledVector(n, depth);
           const into = (b.vel.x - sv.x) * n.x + (b.vel.y - sv.y) * n.y + (b.vel.z - sv.z) * n.z;
           if (into < 0) b.vel.addScaledVector(n, -into);
-          if (s.kind === 'spoon' && b.stun <= 0 && Math.hypot(sv.x, sv.z) > 1.5) {
+          if (s.kind === 'spinner' && b.stun <= 0 && Math.hypot(sv.x, sv.z) > 1.5) {
             b.vel.x += n.x * 9; b.vel.z += n.z * 9; b.vel.y = 6; b.stun = 0.55; b.events.push('knock');
           }
         }
@@ -198,11 +198,11 @@ export class World {
       b.air += dt; b.base.y = 0;
       const drag = Math.exp(-0.8 * dt); b.base.x *= drag; b.base.z *= drag;
     }
-    if (hazard) b.events.push('jam');
+    if (hazard) b.events.push('lava');
     else if (b.pos.y < this.killY) b.events.push('fall');
   }
 
-  /** Triggers (flags, buttons, bell) this body is touching. */
+  /** Triggers (flags, coins, finish) this body is touching. */
   touching(b) {
     return this.triggers.filter((t) => !t.taken &&
       Math.abs(b.pos.x - t.pos.x) < t.half.x + RADIUS && Math.abs(b.pos.z - t.pos.z) < t.half.z + RADIUS &&
@@ -213,7 +213,7 @@ export class World {
   groundBelow(x, y, z, drop = 1.2) {
     let best = null;
     for (const s of this.solids) {
-      if (s.off || s.kind === 'jam') continue;
+      if (s.off || s.kind === 'lava') continue;
       l.set(x - s.pos.x, 0, z - s.pos.z);
       if (Math.abs(l.x) > s.reach || Math.abs(l.z) > s.reach) continue;
       const h = rayDown(s, x, y + 0.6, z);

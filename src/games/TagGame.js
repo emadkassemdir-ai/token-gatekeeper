@@ -4,15 +4,15 @@ import { arenaLevel, ARENA } from '../levels/arena.js';
 import { TagBot } from '../sim/bots.js';
 import { SPEED } from '../sim/world.js';
 import { rng } from '../sim/rng.js';
-import { mesh, ball, mat } from '../view/models.js';
+import { mesh, ball, cyl, mat, steel, painted } from '../view/models.js';
 import { sfx } from '../audio.js';
 import { cleanState } from '../net/Room.js';
 
 const ROUND = 20, SEATS = 6;
 
 /**
- * Jam tag. Whoever is sticky when the timer runs out leaves the game; last one
- * clean wins. In a room the host decides every tag and drives the bots.
+ * Bomb tag. Whoever holds the bomb when it goes off is out; last one standing
+ * wins. In a room the host decides every tag and drives the bots.
  */
 export class TagGame extends Stage {
   constructor(app, { seed, cast }) {
@@ -27,15 +27,16 @@ export class TagGame extends Stage {
       Object.defineProperty(p, 'pos', { get: () => (p.other ? p.other.pos : p.body.pos) });
     });
     this.yaw = this.body.yaw + Math.PI;
-    this.blob = new THREE.Group(); const jam = mat('jam', () => ({ color: '#c3123b', roughness: 0.1 }));
-    for (const [x, y, z, s] of [[0, 0, 0, 0.34], [0.26, -0.12, 0.1, 0.2], [-0.24, -0.1, -0.12, 0.22], [0.02, -0.14, -0.28, 0.17]]) { const m = mesh(ball(1, 14), jam, x, y, z); m.scale.setScalar(s); this.blob.add(m); }
+    this.blob = new THREE.Group(); this.spark = mesh(ball(0.13), new THREE.MeshBasicMaterial({ color: '#ffd23d' }), 0.3, 0.62, 0); this.spark.castShadow = false;
+    const fuse = mesh(cyl(0.05, 0.05, 0.34, 8), painted(1), 0.2, 0.46, 0); fuse.rotation.z = -0.6; this.blob.add(mesh(ball(0.42), mat('bomb', () => ({ color: '#232a45', roughness: 0.3 }))), mesh(cyl(0.15, 0.17, 0.14), steel(), 0.06, 0.4, 0), fuse, this.spark);
     this.scene.add(this.blob); this.blob.visible = false;
   }
   static seats(room) { return Math.max(0, SEATS - 1 - (room?.people.size || 0)); }
   alive() { return this.players.filter((p) => !p.out); }
-  onEvent(e) { if (e === 'fall' || e === 'jam') this.body.respawn(); }
+  onEvent(e) { if (e === 'fall' || e === 'lava') this.body.respawn(); }
   onActorEvent(a, e) { if (e === 'fall') a.body.respawn(); }
   onStep(dt) {
+    for (const p of this.players) if (p.body && !p.actor?.puppet) { const { pos } = p.body, d = Math.hypot(pos.x, pos.z); if (d > 20) { pos.x *= 20 / d; pos.z *= 20 / d; } }
     if (!this.boss || this.over) return;
     for (const p of this.players) if (p.bot && !p.out) { if (this.warm > 0) { p.body.move.x = p.body.move.z = 0; } else p.bot.think(dt, this.holder, this.players, ARENA); }
   }
@@ -47,11 +48,12 @@ export class TagGame extends Stage {
     if (this.boss && !this.over) this.referee(dt); else if (!this.over) { this.left -= dt; this.warm -= dt; }
     for (const p of this.players) { if (p.body && !p.actor?.puppet) p.body.speed = SPEED * (p === this.holder ? 1.13 : p.bot ? 0.93 : 1); if (p.actor?.puppet) this.glide(p.actor, dt); }
     const h = this.holder; this.blob.visible = !!h && !h.out;
-    if (h) { this.blob.position.copy(h.pos); this.blob.position.y += 2 + Math.sin(this.time * 6) * 0.06; this.blob.scale.setScalar(1 + Math.max(0, 5 - this.left) * 0.09 * (1 + Math.sin(this.time * 16) * 0.3)); }
+    if (h) { this.blob.position.copy(h.pos); this.blob.position.y += 2.05 + Math.sin(this.time * 6) * 0.06; this.blob.scale.setScalar(1 + Math.max(0, 5 - this.left) * 0.09 * (1 + Math.sin(this.time * 16) * 0.3)); }
+    this.spark.scale.setScalar(0.8 + Math.sin(this.time * 31) * 0.45);
     if (this.over) return;
     const s = Math.ceil(Math.max(0, this.left)); if (s <= 5 && s !== this.ticked && this.warm <= 0) { this.ticked = s; sfx('tick'); }
     const me = this.players.find((p) => p.id === this.me);
-    this.app.hud(this.warm > 0 ? `Starting in ${Math.ceil(this.warm)}` : `${s} s`, this.warm > 0 ? 'Keep away from the jam' : me?.out ? `${this.alive().length} left` : h === me ? 'You are sticky! Tag someone' : `${h?.name || 'Nobody'} is sticky, ${this.alive().length} left`, h === me && !me?.out);
+    this.app.hud(this.warm > 0 ? `Starting in ${Math.ceil(this.warm)}` : `${s} s`, this.warm > 0 ? 'Keep away from the bomb' : me?.out ? `${this.alive().length} left` : h === me ? 'You have the bomb! Tag someone' : `${h?.name || 'Nobody'} has the bomb, ${this.alive().length} left`, h === me && !me?.out);
   }
   glide(a, dt) {
     const s = a.net; if (!s) { a.doll.update(dt, { x: a.body.pos.x, y: a.body.pos.y, z: a.body.pos.z, yaw: 0, speed: 0, air: false }); return; }
@@ -87,9 +89,9 @@ export class TagGame extends Stage {
     const h = find(m.h) || null; if (h && h !== this.holder) this.splat(h); this.holder = h;
     if (m.win && !this.over) { const w = find(m.win); if (w) this.finish(w); }
   }
-  splat(p) { this.puff(p.pos, '#c3123b', 10); if (p.id === this.me || this.holder?.id === this.me || p.pos.distanceTo(this.body.pos) < 8) sfx('jam'); }
+  splat(p) { this.puff(p.pos, '#ff7a2a', 10); if (p.id === this.me || this.holder?.id === this.me || p.pos.distanceTo(this.body.pos) < 8) sfx('pass'); }
   knockOut(p) {
-    p.out = true; this.puff(p.pos, '#c3123b', 16); sfx('lose');
+    p.out = true; this.puff(p.pos, '#ff7a2a', 16); sfx('boom');
     if (p.actor) { p.body.frozen = true; p.actor.doll.root.visible = false; } if (p.other) p.other.doll.root.visible = false;
     if (p.id === this.me) { this.place = this.alive().length + 1; this.body.frozen = true; this.doll.root.visible = false; const w = this.alive()[0]; if (w) this.watching = w; this.app.toast(`You came ${ordinal(this.place)}`); }
     else this.app.toast(`${p.name} is out`);
@@ -100,8 +102,8 @@ export class TagGame extends Stage {
     if (this.over) return;
     this.over = true; this.winner = w; if (this.boss && this.app.room) this.app.room.send(this.snapshot());
     const { app } = this, won = w?.id === this.me, prize = won ? 40 : [0, 0, 20, 12, 6, 3, 0][this.place] || 0;
-    if (won) { app.store.tagWins++; this.doll.play('Dance'); sfx('bell'); } app.award(prize);
-    setTimeout(() => app.game === this && app.results(won ? 'Squeaky clean!' : 'Sticky end', [won ? 'You were the last one without jam.' : `You came ${ordinal(this.place || this.players.length)} of ${this.players.length}.`, `Wins so far: ${app.store.tagWins}`], prize), 1200);
+    if (won) { app.store.tagWins++; this.doll.play('Cheer'); sfx('win'); } app.award(prize);
+    setTimeout(() => app.game === this && app.results(won ? 'Last one standing!' : 'Kaboom!', [won ? 'Nobody could pin the bomb on you.' : `You came ${ordinal(this.place || this.players.length)} of ${this.players.length}.`, `Wins so far: ${app.store.tagWins}`], prize), 1200);
   }
 }
 const ordinal = (n) => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n] || `${n}th`;

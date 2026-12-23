@@ -1,4 +1,4 @@
-/** The level builder: pick a toy, tap to place it, tap a placed toy to change it. */
+/** The level builder: pick a piece, tap to place it, tap a placed piece to change it. */
 import * as THREE from 'three';
 import { KINDS, PALETTE, THEMES, MAX_PARTS, cleanLevel, cleanPart, encodeLevel } from '../sim/parts.js';
 import { partModel, dispose } from '../view/models.js';
@@ -7,17 +7,17 @@ import { h } from '../ui/dom.js';
 import { store, save } from '../store.js';
 import { sfx } from '../audio.js';
 
-const THEME_NAMES = { mat: 'Cutting mat', room: 'Playroom', kitchen: 'Kitchen', attic: 'Attic' };
+const THEME_NAMES = { sky: 'Daytime', sunset: 'Sunset', night: 'Night', city: 'City' };
 export const starter = () => cleanLevel({
-  name: 'My first level', theme: 'mat', floor: true, parts: [
-    { k: 'start', p: [0, 0.1, 10], y: 180 }, { k: 'book', p: [0, 0.4, 5], c: 0 }, { k: 'book', p: [0, 1.2, 1], c: 2 }, { k: 'spool', p: [0, 1.5, -3.5], s: [3, 3, 3], c: 5 },
-    { k: 'block', p: [0, 3, -9], s: [4, 1, 4], c: 7, m: { a: 'x', d: 3, T: 5, o: 0 } }, { k: 'button', p: [0, 4.8, -9] }, { k: 'block', p: [0, 3.5, -15], s: [6, 1, 5], c: 4 }, { k: 'bell', p: [0, 5.3, -15] }]
+  name: 'My first level', theme: 'sky', floor: true, parts: [
+    { k: 'start', p: [0, 0.1, 10], y: 180 }, { k: 'block', p: [0, 0.4, 5], s: [4, 0.8, 3], c: 5 }, { k: 'block', p: [0, 1.2, 1], s: [4, 0.8, 3], c: 2 }, { k: 'barrel', p: [0, 1.5, -3.5], s: [3, 3, 3], c: 0 },
+    { k: 'block', p: [0, 3, -9], s: [4, 1, 4], c: 7, m: { a: 'x', d: 3, T: 5, o: 0 } }, { k: 'coin', p: [0, 4.8, -9] }, { k: 'island', p: [0, 3.7, -15.5], s: [6, 0.6, 6] }, { k: 'finish', p: [0, 5.7, -15.5] }]
 });
 const snap = (n, g = 0.5) => Math.round(n / g) * g;
 
 export class Workshop {
   constructor(app, entry) {
-    this.app = app; this.entry = entry; this.level = structuredClone(entry.level); this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 420);
+    this.app = app; this.entry = entry; this.level = structuredClone(entry.level); this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 700);
     this.target = new THREE.Vector3(0, 2, -2); this.yaw = 0.7; this.pitch = 0.62; this.dist = 30; this.tool = null; this.sel = -1; this.past = []; this.future = []; this.ray = new THREE.Raycaster();
     this.parts = new THREE.Group(); this.box = new THREE.BoxHelper(new THREE.Object3D(), '#ffffff'); this.box.material.depthTest = false; this.box.visible = false;
     this.ui = h('div.shop'); app.layer.append(this.ui); this.theme(); this.rebuild(); this.bind(); this.draw();
@@ -67,12 +67,12 @@ export class Workshop {
     const hit = this.ray.intersectObjects(this.parts.children, true)[0]; let owner = hit?.object; while (owner && owner.userData.i === undefined) owner = owner.parent;
     if (!this.tool) { this.pick(null, owner ? owner.userData.i : -1); return; }
     const at = hit ? hit.point : this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); if (!at || Math.hypot(at.x, at.z) > 90) return;
-    if (this.level.parts.length >= MAX_PARTS) { this.app.toast(`A level can hold ${MAX_PARTS} toys`); return; }
+    if (this.level.parts.length >= MAX_PARTS) { this.app.toast(`A level can hold ${MAX_PARTS} pieces`); return; }
     const kind = KINDS[this.tool]; this.remember();
     if (kind.single) this.level.parts = this.level.parts.filter((p) => p.k !== this.tool);
     const n = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0), half = kind.size.map((s) => s / 2);
     // Sit on top of what was tapped, or against its side.
-    const lift = this.tool === 'button' ? 0.6 : this.tool === 'ramp' ? 1.1 : this.tool === 'spoon' ? 0.45 : half[1];
+    const lift = this.tool === 'coin' ? 0.8 : this.tool === 'ramp' ? 1.1 : this.tool === 'spinner' ? 0.45 : half[1];
     const side = Math.abs(n.y) < 0.5, pos = [snap(at.x + (side ? n.x * half[0] : 0)), 0, snap(at.z + (side ? n.z * half[2] : 0))]; pos[1] = side ? snap(at.y, 0.1) : Math.round(at.y * 10) / 10 + lift;
     this.level.parts.push(cleanPart({ k: this.tool, p: pos, s: kind.size, c: kind.c, x: kind.x, w: kind.w })); this.sel = this.level.parts.length - 1; sfx('land'); this.rebuild(); this.draw(); this.keep();
   }
@@ -81,7 +81,7 @@ export class Workshop {
   remove() { if (this.sel < 0) return; this.remember(); this.level.parts.splice(this.sel, 1); this.sel = -1; this.rebuild(); this.draw(); this.keep(); sfx('crack'); }
 
   async share() {
-    this.keep(); const url = `${location.origin}${location.pathname}#level=${await encodeLevel({ ...this.level, by: store.name })}`;
+    this.keep(); const url = `${location.origin}${location.pathname}#level=${await this.app.quietly(encodeLevel({ ...this.level, by: store.name }))}`;
     const box = h('input', { id: 'share-link', value: url, readOnly: true, onfocus: (e) => e.target.select() });
     this.app.panel('Share this level', [h('p', {}, 'Anyone with this link can play your level. The whole level is inside the link, so send it again after you make changes.'), box],
       [['Copy link', async () => { try { await navigator.clipboard.writeText(url); this.app.toast('Link copied'); } catch { box.focus(); box.select(); this.app.toast('Press copy on your keyboard'); } }, true], ['Done']]);
@@ -92,25 +92,25 @@ export class Workshop {
     const b = (t, f, o = {}) => h('button', { onclick: f, ...o }, t), p = this.level.parts[this.sel], tray = this.ui.querySelector('.tray')?.scrollLeft || 0;
     const top = h('div.bar', {}, b('Back', () => this.app.home()), h('input.name', { id: 'level-name', value: this.level.name, maxLength: 32, 'aria-label': 'Level name', onchange: (e) => { this.level.name = e.target.value.trim() || 'Untitled'; this.keep(); } }),
       b('Undo', () => this.travel(this.past, this.future), { disabled: !this.past.length }), b('Redo', () => this.travel(this.future, this.past), { disabled: !this.future.length }), b('Scene', () => this.setup()), b('Share', () => this.share()), h('button.go', { onclick: () => this.test() }, 'Try it'));
-    const pick = h('div.tray', { role: 'toolbar', 'aria-label': 'Toys' }, h('button', { className: this.tool ? '' : 'on', onclick: () => this.pick(null, this.sel) }, h('i', { style: { background: '#fff4df' } }), 'Select'),
+    const pick = h('div.tray', { role: 'toolbar', 'aria-label': 'Pieces' }, h('button', { className: this.tool ? '' : 'on', onclick: () => this.pick(null, this.sel) }, h('i', { style: { background: '#ffffff' } }), 'Select'),
       ...Object.entries(KINDS).map(([k, v]) => h('button', { className: this.tool === k ? 'on' : '', title: v.note || v.name, onclick: () => { sfx('click'); this.pick(k); } }, h('i', { style: { background: PALETTE[v.c][1] } }), v.name)));
-    this.ui.replaceChildren(top, p ? this.inspector(p, b) : h('p.hint', {}, this.tool ? (KINDS[this.tool].note ? `${KINDS[this.tool].name}: ${KINDS[this.tool].note.toLowerCase()}. Tap to place it.` : 'Tap the mat or another toy to place it.') : 'Pick a toy below, or tap one to change it. Drag to look around.'), pick);
+    this.ui.replaceChildren(top, p ? this.inspector(p, b) : h('p.hint', {}, this.tool ? (KINDS[this.tool].note ? `${KINDS[this.tool].name}: ${KINDS[this.tool].note.toLowerCase()}. Tap to place it.` : 'Tap the ground or another piece to place it.') : 'Pick a piece below, or tap one to change it. Drag to look around.'), pick);
     this.ui.querySelector('.tray').scrollLeft = tray;
   }
   inspector(p, b) {
     const kind = KINDS[p.k], row = (t, ...x) => h('div.row', {}, h('span', {}, t), ...x), fixed = !kind.solid;
     const size = (i, d) => () => this.change((q) => { q.s[i] = Math.max(i === 1 ? 0.4 : 1, q.s[i] + d); if (kind.round && i !== 1) q.s[2] = q.s[0] = q.s[i]; }), dims = kind.round ? [['Width', 0], ['Height', 1]] : [['Width', 0], ['Height', 1], ['Length', 2]];
-    const motion = p.m ? { x: 'Side to side', y: 'Up and down', z: 'Back and forth' }[p.m.a] : p.w && p.k !== 'spoon' ? 'Spin' : 'Still';
+    const motion = p.m ? { x: 'Side to side', y: 'Up and down', z: 'Back and forth' }[p.m.a] : p.w && p.k !== 'spinner' ? 'Spin' : 'Still';
     return h('div.inspect', {}, h('h2', {}, kind.name),
       row('Move', b('←', () => this.nudge([-1, 0]), { 'aria-label': 'Left' }), b('→', () => this.nudge([1, 0]), { 'aria-label': 'Right' }), b('↑', () => this.nudge([0, 1]), { 'aria-label': 'Away' }), b('↓', () => this.nudge([0, -1]), { 'aria-label': 'Closer' })),
       row('Height off floor', b('Lower', () => this.change((q) => { q.p[1] -= 0.5; })), b('Raise', () => this.change((q) => { q.p[1] += 0.5; }))),
       row('Turn', b('Left', () => this.change((q) => { q.y = ((q.y || 0) + 15) % 360; })), b('Right', () => this.change((q) => { q.y = ((q.y || 0) - 15) % 360; }))),
       p.k === 'ramp' && row('Slope', b('Flatter', () => this.change((q) => { q.x = Math.min(0, (q.x || 0) + 4); })), b('Steeper', () => this.change((q) => { q.x = Math.max(-44, (q.x || 0) - 4); }))),
       !fixed && dims.map(([t, i]) => row(`${t} ${p.s[i]}`, b('−', size(i, -0.5), { 'aria-label': `Less ${t}` }), b('+', size(i, 0.5), { 'aria-label': `More ${t}` }))),
-      !fixed && p.k !== 'spoon' && row('Motion', h('select', { id: 'motion', value: null, onchange: (e) => this.change((q) => { delete q.m; delete q.w; const a = { 'Side to side': 'x', 'Up and down': 'y', 'Back and forth': 'z' }[e.target.value]; if (a) q.m = { a, d: 2.5, T: 5, o: 0 }; else if (e.target.value === 'Spin') q.w = 0.8; }) }, ...['Still', 'Side to side', 'Up and down', 'Back and forth', 'Spin'].map((o) => h('option', { value: o, selected: o === motion }, o)))),
+      !fixed && p.k !== 'spinner' && row('Motion', h('select', { id: 'motion', value: null, onchange: (e) => this.change((q) => { delete q.m; delete q.w; const a = { 'Side to side': 'x', 'Up and down': 'y', 'Back and forth': 'z' }[e.target.value]; if (a) q.m = { a, d: 2.5, T: 5, o: 0 }; else if (e.target.value === 'Spin') q.w = 0.8; }) }, ...['Still', 'Side to side', 'Up and down', 'Back and forth', 'Spin'].map((o) => h('option', { value: o, selected: o === motion }, o)))),
       p.m && row(`Reach ${p.m.d}`, b('−', () => this.change((q) => { q.m.d = Math.max(0.5, q.m.d - 0.5); })), b('+', () => this.change((q) => { q.m.d += 0.5; }))),
       (p.m || p.w) && row('Speed', b('Slower', () => this.change((q) => { if (q.m) q.m.T += 1; else q.w *= 0.8; })), b('Faster', () => this.change((q) => { if (q.m) q.m.T = Math.max(1.5, q.m.T - 1); else q.w *= 1.25; })), p.w ? b('Reverse', () => this.change((q) => { q.w *= -1; })) : null),
-      !['cracker', 'jam', 'bell', 'start'].includes(p.k) && h('div.swatches', {}, ...PALETTE.map(([n, c], i) => h('button', { 'aria-label': n, title: n, className: i === p.c ? 'on' : '', style: { background: c }, onclick: () => this.change((q) => { q.c = i; }) }))),
+      !['faller', 'lava', 'finish', 'start', 'deck', 'island', 'flag', 'coin'].includes(p.k) && h('div.swatches', {}, ...PALETTE.map(([n, c], i) => h('button', { 'aria-label': n, title: n, className: i === p.c ? 'on' : '', style: { background: c }, onclick: () => this.change((q) => { q.c = i; }) }))),
       h('div.row', {}, !kind.single && b('Copy', () => this.copy()), b('Delete', () => this.remove()), b('Done', () => this.pick(null))));
   }
   setup() {

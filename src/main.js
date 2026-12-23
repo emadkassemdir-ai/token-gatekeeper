@@ -1,27 +1,28 @@
-import '@fontsource-variable/grandstander'; import '@fontsource-variable/figtree'; import './style.css';
+import '@fontsource/lilita-one'; import '@fontsource-variable/figtree'; import './style.css';
 import * as THREE from 'three';
 import { store, save } from './store.js';
 import { sfx } from './audio.js';
 import { h, clock } from './ui/dom.js';
 import { Input } from './ui/Input.js';
+import { loadAssets } from './view/assets.js';
 import { HomeScene } from './ui/HomeScene.js';
 import { Room, ROOM_MAX } from './net/Room.js';
-import { LOOK, HATS, EMOTES, randomLook } from './view/Doll.js';
-import { PALETTE, cleanLevel, decodeLevel } from './sim/parts.js';
+import { HEROES, GEAR, EMOTES, randomLook } from './view/Doll.js';
+import { cleanLevel, decodeLevel } from './sim/parts.js';
 import { COURSES } from './levels/courses.js';
 import { CourseGame } from './games/CourseGame.js';
-import { BathGame, botNames } from './games/BathGame.js';
+import { LavaGame, botNames } from './games/LavaGame.js';
 import { TagGame } from './games/TagGame.js';
-import { MarbleGame } from './games/MarbleGame.js';
+import { FactoryGame } from './games/FactoryGame.js';
 import { Workshop, starter } from './workshop/Workshop.js';
 import { rng } from './sim/rng.js';
 
 const GAMES = [
-  { id: 'course', name: 'Shelf Scramble', line: 'Leap along books, pencils and cotton reels', color: '#e5482d', ink: '#fff8ea' },
-  { id: 'bath', name: 'Bath Time', line: 'The taps are on. Climb faster than the water', color: '#62b6d9', ink: '#33211a' },
-  { id: 'tag', name: 'Jam Tag', line: 'Pass the jam on before the timer runs out', color: '#ffcf4d', ink: '#33211a' },
-  { id: 'marble', name: 'Marble Works', line: 'Build a factory that never stops rolling', color: '#1f7a6b', ink: '#fff8ea', solo: true },
-  { id: 'workshop', name: 'Workshop', line: 'Make your own levels and send them to friends', color: '#7a4a8c', ink: '#fff8ea', solo: true }
+  { id: 'course', name: 'Sky Dash', line: 'Race three obstacle courses above the clouds', color: '#2f8cf5' },
+  { id: 'lava', name: 'Lava Climb', line: 'The volcano is filling up. Get to the top', color: '#f2453d' },
+  { id: 'tag', name: 'Bomb Tag', line: 'Pass the bomb before it goes off', color: '#8b55f0' },
+  { id: 'factory', name: 'Coin Factory', line: 'Build machines, stack up coins, upgrade', color: '#0f9d8f', solo: true },
+  { id: 'workshop', name: 'Build', line: 'Make your own levels and send them to friends', color: '#e0457f', solo: true }
 ];
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
@@ -38,15 +39,18 @@ class App {
   }
   resize() { this.w = innerWidth; this.h = innerHeight; this.gl.setPixelRatio(this.ratio); this.gl.setSize(this.w, this.h, false); }
   frame(dt) {
-    const v = this.view; if (!v) return; const aspect = this.w / this.h; if (v.camera.aspect !== aspect) { v.camera.aspect = aspect; v.camera.fov = v === this.game ? (aspect < 1 ? 72 : 58) : v.camera.fov; v.camera.updateProjectionMatrix(); }
+    const v = this.view; if (!v || this.busy) return; const aspect = this.w / this.h; if (v.camera.aspect !== aspect) { v.camera.aspect = aspect; v.camera.fov = v === this.game ? (aspect < 1 ? 72 : 58) : v.camera.fov; v.camera.updateProjectionMatrix(); }
     if (v === this.homeScene) v.update(dt, aspect, this.dressing); else v.update(dt, !this.panelOpen);
     if (this.view) this.gl.render(this.view.scene, this.view.camera);
     // Drop resolution on machines that cannot keep up.
     this.slow = dt > 0.03 ? this.slow + 1 : Math.max(0, this.slow - 2); if (this.slow > 90 && this.ratio > 0.8) { this.ratio = Math.max(0.75, this.ratio * 0.75); this.slow = 0; this.resize(); }
   }
   toast(t) { const el = h('div', {}, t); this.toasts.append(el); while (this.toasts.children.length > 3) this.toasts.firstChild.remove(); setTimeout(() => el.remove(), 2600); }
-  award(n) { if (n > 0) store.buttons += n; save(); }
-  get me() { return { name: store.name || 'Peg', look: store.look }; }
+  award(n) { if (n > 0) store.coins += n; save(); }
+  get me() { return { name: store.name || 'Player', look: store.look }; }
+
+  /** Stop drawing while a link is packed or unpacked: on slow machines each frame holds the browser's stream steps back. */
+  async quietly(work) { this.busy = true; try { return await work; } finally { this.busy = false; } }
 
   /* ---- panels ---- */
   panel(title, body, actions = [['Close']], { cls = '', stay } = {}) {
@@ -58,7 +62,7 @@ class App {
   results(title, lines, prize) {
     const guest = this.room && !this.room.host, again = guest ? [] : [['Play again', () => this.replay(), true]], c = this.last;
     if (!guest && c?.id === 'course' && c.index < COURSES.length - 1) again.push(['Next course', () => this.launch('course', { index: c.index + 1 })]);
-    this.panel(title, [...lines.map((l) => h('p', {}, l)), prize > 0 && h('p.prize', {}, h('i.coin'), `${prize} buttons earned`), guest && h('p', {}, 'Your host picks what happens next.')],
+    this.panel(title, [...lines.map((l) => h('p', {}, l)), prize > 0 && h('p.prize', {}, h('i.coin'), `${prize} coins earned`), guest && h('p', {}, 'Your host picks what happens next.')],
       this.tested ? [['Back to building', () => this.build(this.tested), true], ['Play again', () => this.replay()]] : [...again, guest ? ['Keep watching'] : ['Home', () => this.home()]], { cls: 'win', stay: true });
   }
 
@@ -70,13 +74,13 @@ class App {
   }
   drawHome() {
     if (!this.homeScene) return; this.dressing = false; const { room } = this, waiting = room && !room.host, el = h('main.home', {},
-      h('header', {}, h('h1', {}, 'Knockabout'), h('p', {}, 'A houseful of games for people three inches tall')),
-      h('nav.top', {}, h('button.purse', { onclick: () => this.dress(), title: 'Your buttons' }, h('i.coin'), String(store.buttons)), h('button', { onclick: () => this.dress() }, 'Dress up'), h('button', { onclick: () => this.roomPanel() }, room ? `Room ${room.code}` : 'Play together'), h('button', { onclick: () => this.options() }, 'Options')),
+      h('header', {}, h('h1', {}, 'Knockabout'), h('p', {}, 'Pick a hero, jump into a game, build your own')),
+      h('nav.top', {}, h('button.purse', { onclick: () => this.dress(), title: 'Your coins' }, h('i.coin'), String(store.coins)), h('button', { onclick: () => this.dress() }, 'Hero'), h('button', { onclick: () => this.roomPanel() }, room ? `Room ${room.code}` : 'Play together'), h('button', { onclick: () => this.options() }, 'Options')),
       room && h('p.roomline', {}, waiting ? `You are in ${room.people.get('host')?.name || 'your friend'}’s room. They will pick a game.` : `${room.people.size ? `${room.people.size + 1} players here` : `Tell friends the code ${room.code}`}. Pick a game to start it for everyone.`),
-      h('section.games', { 'aria-label': 'Games' }, ...GAMES.map((g) => h('button.game', { style: { '--c': g.color, '--ink': g.ink }, disabled: waiting, onclick: () => { sfx('click'); this.choose(g); } }, h('img', { src: `./thumbs/${g.id}.jpg`, alt: '', width: 640, height: 400 }), h('b', {}, g.name), h('span', {}, this.record(g) || g.line)))));
+      h('section.games', { 'aria-label': 'Games' }, ...GAMES.map((g) => h('button.game', { style: { '--c': g.color }, disabled: waiting, onclick: () => { sfx('click'); this.choose(g); } }, h('img', { src: `./thumbs/${g.id}.jpg`, alt: '', width: 640, height: 400 }), h('b', {}, g.name), h('span', {}, this.record(g) || g.line)))));
     this.layer.replaceChildren(el);
   }
-  record(g) { const n = Object.keys(store.best).length; return g.id === 'course' && n ? `${n} of ${COURSES.length} courses finished` : g.id === 'bath' && store.bath ? `Your best climb: ${store.bath} metres` : g.id === 'tag' && store.tagWins ? `${store.tagWins} ${store.tagWins === 1 ? 'win' : 'wins'} so far` : ''; }
+  record(g) { const n = Object.keys(store.best).length; return g.id === 'course' && n ? `${n} of ${COURSES.length} courses finished` : g.id === 'lava' && store.lava ? `Your best climb: ${store.lava} metres` : g.id === 'tag' && store.tagWins ? `${store.tagWins} ${store.tagWins === 1 ? 'win' : 'wins'} so far` : ''; }
   choose(g) {
     if (this.room && g.solo && g.id !== 'workshop') { this.toast(`${g.name} is for one player. Leave the room to play it`); return; }
     if (g.id === 'course') this.panel('Pick a course', h('div.courses', {}, ...COURSES.map((c, i) => h('button', { onclick: () => this.launch('course', { index: i }) }, h('b', {}, c.name), h('span', {}, store.best[i] ? `Best ${clock(store.best[i])}` : `Gold at ${clock(c.medal[0])}`)))));
@@ -92,9 +96,9 @@ class App {
     this.clear(); this.last = o; const { id } = o;
     if (id === 'course' && COURSES[o.index]) this.game = new CourseGame(this, COURSES[o.index], { index: o.index });
     else if (id === 'custom') this.game = new CourseGame(this, cleanLevel(o.level), { custom: true });
-    else if (id === 'bath') this.game = new BathGame(this, { seed: Number(o.seed) || 1 });
-    else if (id === 'tag') this.game = new TagGame(this, { seed: Number(o.seed) || 1, cast: (Array.isArray(o.cast) ? o.cast : []).slice(0, 5).map((c) => ({ id: String(c?.id), name: String(c?.name || 'Peg').slice(0, 16), look: c?.look })) });
-    else if (id === 'marble') this.game = new MarbleGame(this); else { this.home(); return; }
+    else if (id === 'lava') this.game = new LavaGame(this, { seed: Number(o.seed) || 1 });
+    else if (id === 'tag') this.game = new TagGame(this, { seed: Number(o.seed) || 1, cast: (Array.isArray(o.cast) ? o.cast : []).slice(0, 5).map((c) => ({ id: String(c?.id), name: String(c?.name || 'Player').slice(0, 16), look: c?.look })) });
+    else if (id === 'factory') this.game = new FactoryGame(this); else { this.home(); return; }
     if (t > 0) this.game.world.setTime(t); this.view = this.game; this.drawPlay(); this.input.enable(true);
   }
   replay() { const { id, index, level } = this.last; this.launch(id, id === 'course' ? { index } : id === 'custom' ? { level } : {}); }
@@ -120,26 +124,29 @@ class App {
   }
 
   /* ---- dressing up ---- */
-  dress(tab = 'Hat') {
-    this.dressing = true; const L = store.look, set = (k, v) => { L[k] = v; save(); this.homeScene.doll.dress(L); this.homeScene.doll.tag = null; sfx('click'); this.dress(tab); };
-    const dots = (k, list) => h('div.swatches', {}, ...list.map((c, i) => h('button', { style: { background: c }, className: L[k] === i ? 'on' : '', 'aria-label': `Colour ${i + 1}`, onclick: () => set(k, i) }))), words = (k, list) => h('div.choices', {}, ...list.map((x) => h('button', { className: L[k] === x ? 'on' : '', onclick: () => set(k, x) }, x))), paint = PALETTE.map((p) => p[1]);
-    const hats = h('div.choices', {}, ...Object.entries(HATS).map(([n, cost]) => { const own = !cost || store.hats.includes(n); return h('button', { className: L.hat === n ? 'on' : own ? '' : 'locked', onclick: () => { if (own) set('hat', n); else if (store.buttons >= cost) { store.buttons -= cost; store.hats.push(n); sfx('buy'); set('hat', n); } else this.toast(`${cost - store.buttons} more buttons needed`); } }, n, !own && h('small', {}, h('i.coin'), String(cost))); }));
-    const tabs = { Hat: [hats], Face: [words('face', LOOK.face)], Outfit: [words('pattern', LOOK.pattern), h('p', {}, 'Main colour'), dots('a', paint), h('p', {}, 'Second colour'), dots('b', paint)], Wood: [dots('tone', LOOK.tone)] };
-    this.layer.replaceChildren(h('div.dress', {}, h('div.dresshead', {}, h('h2', {}, 'Dress up'), h('span.purse', {}, h('i.coin'), String(store.buttons))), h('label', { htmlFor: 'peg-name' }, 'Name'), h('input', { id: 'peg-name', value: store.name, maxLength: 16, placeholder: 'Peg', autocomplete: 'off', onchange: (e) => { store.name = e.target.value.trim(); save(); } }),
-      h('div.tabs', { role: 'tablist' }, ...Object.keys(tabs).map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), className: t === tab ? 'on' : '', onclick: () => this.dress(t) }, t))), h('div.body', {}, tabs[tab]), h('button.go', { onclick: () => this.drawHome() }, 'Done')));
+  dress(tab = 'Hero') {
+    this.dressing = true; const L = store.look, key = tab === 'Hero' ? 'hero' : 'gear', scroll = this.layer.querySelector('.cards')?.scrollTop || 0;
+    const wear = (v) => { L[key] = v; save(); this.homeScene.doll.dress(L); this.homeScene.doll.play('Cheer'); this.dress(tab); };
+    const card = (id, name, cost) => { const own = !cost || store.owned.includes(id); return h('button', { className: L[key] === id ? 'on' : own ? '' : 'locked', 'aria-pressed': String(L[key] === id), onclick: () => {
+      if (own) { sfx('click'); wear(id); } else if (store.coins >= cost) { store.coins -= cost; store.owned.push(id); sfx('buy'); wear(id); } else this.toast(`${cost - store.coins} more coins needed`); } },
+    h('img', { src: `./thumbs/${key}-${id}.png`, alt: '', width: 160, height: 160 }), h('b', {}, name), h('small', {}, ...(own ? [L[key] === id ? 'Selected' : 'Yours'] : [h('i.coin'), String(cost)]))); };
+    const cards = tab === 'Hero' ? Object.entries(HEROES).map(([id, x]) => card(id, x.name, x.cost)) : Object.entries(GEAR).map(([id, x]) => card(id, id, x[0]));
+    this.layer.replaceChildren(h('div.dress', {}, h('div.dresshead', {}, h('h2', {}, 'Your hero'), h('span.purse', {}, h('i.coin'), String(store.coins))), h('label', { htmlFor: 'player-name' }, 'Name'), h('input', { id: 'player-name', value: store.name, maxLength: 16, placeholder: 'Player', autocomplete: 'off', onchange: (e) => { store.name = e.target.value.trim(); save(); } }),
+      h('div.tabs', { role: 'tablist' }, ...['Hero', 'Item'].map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), className: t === tab ? 'on' : '', onclick: () => this.dress(t) }, t))), h('div.cards', {}, ...cards), h('button.go', { onclick: () => this.drawHome() }, 'Done')));
+    this.layer.querySelector('.cards').scrollTop = scroll;
   }
 
   /* ---- workshop shelf and links ---- */
   shelf() {
     const add = (level) => { const e = { id: seed().toString(36), level }; store.levels.push(e); save(); this.build(e); };
-    this.panel('Workshop', [store.levels.length ? h('div.courses', {}, ...store.levels.map((e) => h('div.saved', {}, h('b', {}, e.level.name), h('span', {}, `${e.level.parts.length} toys`), h('button', { onclick: () => this.launch('custom', { level: e.level }) }, 'Play'), !this.room && h('button', { onclick: () => this.build(e) }, 'Edit'),
+    this.panel('Your levels', [store.levels.length ? h('div.courses', {}, ...store.levels.map((e) => h('div.saved', {}, h('b', {}, e.level.name), h('span', {}, `${e.level.parts.length} pieces`), h('button', { onclick: () => this.launch('custom', { level: e.level }) }, 'Play'), !this.room && h('button', { onclick: () => this.build(e) }, 'Edit'),
       h('button', { onclick: (ev) => { if (ev.target.textContent === 'Delete') { ev.target.textContent = 'Really?'; return; } store.levels.splice(store.levels.indexOf(e), 1); save(); this.shelf(); } }, 'Delete')))) : h('p', {}, 'You have not built anything yet. The example gives you something to pull apart.')],
-      this.room ? [['Close']] : [['New from example', () => add(starter()), true], ['Empty mat', () => add(cleanLevel({ name: 'Untitled', parts: [{ k: 'start', p: [0, 0.1, 0] }] }))], ['Close']]);
+      this.room ? [['Close']] : [['New from example', () => add(starter()), true], ['Empty island', () => add(cleanLevel({ name: 'Untitled', parts: [{ k: 'start', p: [0, 0.1, 0] }] }))], ['Close']]);
   }
   async openLink() {
     const code = /^#level=(.+)$/.exec(location.hash)?.[1], room = /^#room=([A-Za-z]{5})$/.exec(location.hash)?.[1]; if (!code && !room) return; history.replaceState(null, '', location.pathname + location.search);
     if (room) { this.home(); this.roomPanel(room.toUpperCase()); return; }
-    try { const level = await decodeLevel(code); this.home(); this.panel(level.name, h('p', {}, level.by ? `${level.by} built this level and sent it to you.` : 'Somebody built this level and sent it to you.'), [['Play', () => this.launch('custom', { level }), true], ['Keep a copy', () => { store.levels.push({ id: seed().toString(36), level }); save(); this.closePanel(); this.toast('Saved to your Workshop'); }], ['Not now']]); }
+    try { const level = await this.quietly(decodeLevel(code)); this.home(); this.panel(level.name, h('p', {}, level.by ? `${level.by} built this level and sent it to you.` : 'Somebody built this level and sent it to you.'), [['Play', () => this.launch('custom', { level }), true], ['Keep a copy', () => { store.levels.push({ id: seed().toString(36), level }); save(); this.closePanel(); this.toast('Saved to your levels'); }], ['Not now']]); }
     catch (e) { this.panel('That link did not work', h('p', {}, e.message)); }
   }
 
@@ -150,7 +157,7 @@ class App {
       this.panel(`Room ${room.code}`, [h('p', {}, `${room.people.size + 1} of ${ROOM_MAX} players`), h('ul', {}, h('li', {}, `${this.me.name} (you)`), ...[...room.people.values()].map((p) => h('li', {}, p.name))), h('p', {}, 'Share the code or the link with people you know. Rooms are not listed anywhere.')],
         [['Copy link', async () => { try { await navigator.clipboard.writeText(link); this.toast('Link copied'); } catch { this.toast(`The code is ${room.code}`); } }, true], ['Leave room', () => this.quitRoom()], ['Close']]); return;
     }
-    const field = h('input', { id: 'room-code', value: code, maxLength: 5, placeholder: 'Five letters', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false }), name = h('input', { id: 'room-name', value: store.name, maxLength: 16, placeholder: 'Peg', autocomplete: 'off' }), msg = h('p.error', { role: 'alert' });
+    const field = h('input', { id: 'room-code', value: code, maxLength: 5, placeholder: 'Five letters', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false }), name = h('input', { id: 'room-name', value: store.name, maxLength: 16, placeholder: 'Player', autocomplete: 'off' }), msg = h('p.error', { role: 'alert' });
     const go = async (fn) => { if (this.joining) return; this.joining = true; store.name = name.value.trim(); save(); msg.textContent = 'Connecting…'; try { const r = await fn(); this.enter(r); } catch (e) { msg.textContent = e.message; } this.joining = false; };
     this.panel('Play together', [h('label', { htmlFor: 'room-name' }, 'Your name'), name, h('label', { htmlFor: 'room-code' }, 'Friend’s room code'), h('div.join', {}, field, h('button.go', { onclick: () => go(() => Room.join(this.me, field.value)) }, 'Join')), msg, h('p', {}, 'Or open a room and send them your code. Players connect straight to each other, so only share it with people you know.')], [['Open a room', () => go(() => Room.host(this.me))], ['Close']]);
   }
@@ -158,7 +165,7 @@ class App {
     this.room = room; const redraw = () => { if (this.homeScene && !this.dressing) this.drawHome(); };
     Object.assign(room.on, {
       join: (p) => { this.game?.addOther(p); this.toast(`${p.name} joined`); redraw(); }, leave: (p) => { this.game?.dropOther(p.id); this.toast(`${p.name} left`); redraw(); }, state: (id, s) => this.game?.netState(id, s), chat: (n, t) => this.chat(n, t), emote: (m) => this.game?.others.get(m.id)?.doll.play(m.e),
-      ev: (m) => { const n = room.people.get(m.id)?.name; if (!n) return; if (m.e === 'finish') this.toast(`${n} finished in ${clock(Math.max(0, m.v))}`); if (m.e === 'bath') this.toast(`${n} climbed ${Math.floor(m.v)} metres`); },
+      ev: (m) => { const n = room.people.get(m.id)?.name; if (!n) return; if (m.e === 'finish') this.toast(`${n} finished in ${clock(Math.max(0, m.v))}`); if (m.e === 'lava') this.toast(`${n} climbed ${Math.floor(m.v)} metres`); },
       arrived: (id) => { if (this.game && this.last) room.sendTo(id, { k: 'start', o: this.last, t: this.game.world.t }); },
       closed: () => { this.room = null; this.home(); this.toast('The host closed the room'); }
     });
@@ -170,5 +177,8 @@ class App {
   quitRoom() { clearInterval(this.room?.beat); this.room?.close(); this.room = null; this.home(); }
 }
 
-try { window.knockabout = new App(); }
-catch (e) { console.error(e); const l = document.getElementById('loading'); if (l) l.textContent = 'Knockabout needs WebGL to draw its toys. Try turning on hardware acceleration, or use another browser.'; }
+const bar = document.querySelector('#loading i');
+try {
+  await Promise.all([loadAssets((k) => { bar.style.width = `${k * 100}%`; }), document.fonts.load('40px "Lilita One"').catch(() => {})]);
+  window.knockabout = new App();
+} catch (e) { console.error(e); const l = document.getElementById('loading'); if (l) l.textContent = /fetch|load|network/i.test(e.message) ? 'The game files did not load. Check your connection and refresh.' : 'Knockabout needs WebGL to run. Try turning on hardware acceleration, or use another browser.'; }

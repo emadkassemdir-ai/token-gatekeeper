@@ -8,28 +8,29 @@
  *   w  spin in radians per second
  */
 export const PALETTE = [
-  ['Tomato', '#e5482d'], ['Tangerine', '#f58a1f'], ['Butter', '#ffcf4d'], ['Leaf', '#5fa845'],
-  ['Bottle', '#1f7a6b'], ['Sky', '#62b6d9'], ['Plum', '#7a4a8c'], ['Rose', '#f08a9b'],
-  ['Milk', '#f6ecd9'], ['Walnut', '#8a5a3a']
+  ['Red', '#f2453d'], ['Orange', '#ff8a1f'], ['Yellow', '#ffc928'], ['Green', '#3fc552'],
+  ['Teal', '#12b5a6'], ['Blue', '#2f8cf5'], ['Purple', '#8b55f0'], ['Pink', '#ff6fae'],
+  ['White', '#f4f7ff'], ['Slate', '#5b6785']
 ];
 
 export const KINDS = {
-  block:   { name: 'Block',       size: [4, 1, 4],      solid: true, c: 5 },
-  book:    { name: 'Book',        size: [4, 0.8, 3],    solid: true, c: 0 },
-  pencil:  { name: 'Pencil',      size: [0.8, 0.8, 8],  solid: true, c: 2 },
-  spool:   { name: 'Cotton reel', size: [3, 2, 3],      solid: true, round: true, c: 7 },
-  ramp:    { name: 'Ramp',        size: [3, 0.4, 6],    solid: true, c: 3, x: -22 },
-  cushion: { name: 'Cushion',     size: [3, 1, 3],      solid: true, c: 6, note: 'Bounces you high' },
-  cracker: { name: 'Cracker',     size: [3, 0.4, 3],    solid: true, c: 1, note: 'Crumbles when stood on' },
-  jam:     { name: 'Jam',         size: [4, 0.3, 4],    solid: true, c: 0, note: 'Back to the last flag' },
-  spoon:   { name: 'Spoon',       size: [0.6, 0.6, 9],  solid: true, c: 9, w: 1.4, note: 'Spins and knocks you off' },
-  flag:    { name: 'Flag',        size: [1.6, 3, 1.6],  one: false, c: 3, note: 'Checkpoint' },
-  button:  { name: 'Button',      size: [1, 1, 1],      c: 2, note: 'Worth collecting' },
-  start:   { name: 'Start',       size: [2, 0.2, 2],    single: true, c: 8 },
-  bell:    { name: 'Bell',        size: [2, 2.6, 2],    single: true, c: 2, note: 'Ring it to finish' }
+  block:   { name: 'Block',      size: [4, 1, 4],      solid: true, c: 5 },
+  island:  { name: 'Island',     size: [5, 0.6, 5],    solid: true, round: true, c: 3 },
+  deck:    { name: 'Wood deck',  size: [4, 0.6, 3],    solid: true, c: 1 },
+  beam:    { name: 'Beam',       size: [0.8, 0.8, 8],  solid: true, c: 2 },
+  barrel:  { name: 'Barrel',     size: [2.6, 2, 2.6],  solid: true, round: true, c: 0 },
+  ramp:    { name: 'Ramp',       size: [3, 0.4, 6],    solid: true, c: 6, x: -22 },
+  bouncer: { name: 'Bouncer',    size: [3, 1, 3],      solid: true, c: 7, note: 'Launches you high' },
+  faller:  { name: 'Faller',     size: [3, 0.5, 3],    solid: true, c: 1, note: 'Drops when stood on' },
+  lava:    { name: 'Lava',       size: [4, 0.3, 4],    solid: true, c: 0, note: 'Back to the last flag' },
+  spinner: { name: 'Spinner',    size: [0.6, 0.6, 9],  solid: true, c: 0, w: 1.4, note: 'Knocks you flying' },
+  flag:    { name: 'Flag',       size: [1.6, 3, 1.6],  c: 6, note: 'Checkpoint' },
+  coin:    { name: 'Coin',       size: [1, 1, 1],      c: 2, note: 'Worth collecting' },
+  start:   { name: 'Start',      size: [2, 0.2, 2],    single: true, c: 8 },
+  finish:  { name: 'Finish',     size: [4, 3.4, 1.6],  single: true, c: 8, note: 'Get here to win' }
 };
 
-export const THEMES = ['mat', 'room', 'kitchen', 'attic'];
+export const THEMES = ['sky', 'sunset', 'night', 'city'];
 export const MAX_PARTS = 400;
 
 const num = (v, lo, hi, d) => {
@@ -69,7 +70,7 @@ export function cleanLevel(raw) {
   return {
     name: String(raw.name || 'Untitled').slice(0, 32),
     by: String(raw.by || '').slice(0, 16),
-    theme: THEMES.includes(raw.theme) ? raw.theme : 'mat',
+    theme: THEMES.includes(raw.theme) ? raw.theme : 'sky',
     floor: raw.floor !== false,
     parts
   };

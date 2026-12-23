@@ -1,107 +1,79 @@
-/** The rooms around each game. Everything is giant because you are three inches tall. */
+/** Where each game happens: sky islands, city streets or the inside of a volcano. */
 import * as THREE from 'three';
-import { mesh, rbox, cyl, ball, mat, bare, painted, partModel } from './models.js';
+import { mesh, cyl, mat, partModel, lavaMat, dispose } from './models.js';
+import { prop, bake } from './assets.js';
 import * as tex from './textures.js';
 import { rng } from '../sim/rng.js';
 
 export const THEMES = {
-  room:    { bg: '#8cc7cf', sky: '#fff3da', ground: '#c98d55', sun: '#ffe2ad', power: 2.7, fill: 1.35, floorY: -10 },
-  kitchen: { bg: '#f8d678', sky: '#fff7e2', ground: '#e3a07c', sun: '#fff0cf', power: 2.6, fill: 1.4, floorY: -10 },
-  attic:   { bg: '#2c3566', sky: '#93a5ec', ground: '#4a3a5e', sun: '#c4d0ff', power: 1.7, fill: 1.5, floorY: -10 },
-  bath:    { bg: '#9fdcdc', sky: '#ffffff', ground: '#6fc3c9', sun: '#fff6e4', power: 2.3, fill: 1.6, floorY: -14 },
-  mat:     { bg: '#f3b795', sky: '#fff5e6', ground: '#2b7a6c', sun: '#ffe6bd', power: 2.6, fill: 1.35, floorY: 0 },
-  desk:    { bg: '#cf6a4c', sky: '#fff0dc', ground: '#8a4a2c', sun: '#ffdca6', power: 2.7, fill: 1.3, floorY: 0 }
+  sky:    { top: '#1f8df0', low: '#c4ecff', sun: '#fff3d6', power: 2.3, sky: '#ffffff', ground: '#9fd6b0', fill: 1.75, cloud: '#ffffff' },
+  sunset: { top: '#6a4fd0', low: '#ffb27a', sun: '#ffcf9a', power: 2.3, sky: '#ffe3d6', ground: '#c98aa6', fill: 1.6, cloud: '#ffd9cf' },
+  night:  { top: '#0f1746', low: '#4656b8', sun: '#b9c8ff', power: 1.7, sky: '#a9b8ff', ground: '#3d4690', fill: 1.75, cloud: '#5866bd' },
+  city:   { top: '#2f9bf5', low: '#d6f1ff', sun: '#fff1d0', power: 2.3, sky: '#ffffff', ground: '#b7bfd4', fill: 1.7, cloud: '#ffffff' },
+  lava:   { top: '#3a1433', low: '#ff7a3a', sun: '#ffd9ae', power: 1.9, sky: '#ffc9a0', ground: '#ff6a2a', fill: 1.75, cloud: '#5a2740' }
 };
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), W = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
-export function buildScenery(scene, theme, { floor = false, clear = false } = {}) {
-  const T = THEMES[theme], g = new THREE.Group(); scene.add(g);
-  scene.background = new THREE.Color(T.bg); scene.fog = new THREE.Fog(T.bg, 55, 190);
-  g.add(new THREE.HemisphereLight(T.sky, T.ground, T.fill * 1.12));
-  const sun = new THREE.DirectionalLight(T.sun, T.power * 0.8);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
-  Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 });
-  g.add(sun, sun.target);
+export function buildScenery(scene, theme, { floor = false, towns = 9 } = {}) {
+  const T = THEMES[theme], g = new THREE.Group(), r = rng(21), animate = []; scene.add(g);
+  scene.background = new THREE.Color(T.low); scene.fog = new THREE.Fog(T.low, 70, 230);
+  g.add(new THREE.HemisphereLight(T.sky, T.ground, T.fill));
+  const sun = new THREE.DirectionalLight(T.sun, T.power); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+  Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); g.add(sun, sun.target);
 
-  const y = floor ? 0 : Math.min(T.floorY, -10), S = 280, animate = [];
-  const plane = (map, w, h, opts = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, roughness: 0.9, ...opts })); m.receiveShadow = true; g.add(m); return m; };
-  const ground = plane(theme === 'kitchen' ? tex.gingham() : theme === 'mat' ? tex.mat() : theme === 'bath' ? tex.tiles('#cdeeee', '#8fcfd0') : tex.boards(theme === 'attic' ? '#7c6a86' : theme === 'desk' ? '#a65e38' : '#c98d55'), S, S);
-  ground.rotation.x = -Math.PI / 2; ground.position.y = y - 0.02;
+  const geo = new THREE.SphereGeometry(330, 24, 16), a = new THREE.Color(T.top), b = new THREE.Color(T.low), c = new THREE.Color(), col = [];
+  for (let i = 0; i < geo.attributes.position.count; i++) { const y = geo.attributes.position.getY(i) / 330; c.copy(b).lerp(a, Math.min(1, Math.max(0, y * 1.7))); col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); const dome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); dome.renderOrder = -1; g.add(dome);
+  const put = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
+  const many = (geom, material, n, fn, shadow) => { const m = new THREE.InstancedMesh(geom, material, n); for (let i = 0; i < n; i++) { const [x, y, z, sx, sy, sz, ry] = fn(i); m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, ry), W.set(sx, sy, sz))); } m.castShadow = !!shadow; m.receiveShadow = !!shadow; m.frustumCulled = false; g.add(m); return m; };
+  const puff = mat('cloud' + theme, () => ({ color: T.cloud, roughness: 1, emissive: T.cloud, emissiveIntensity: theme === 'night' ? 0.02 : 0.1 })), cloud = bake('cloud'); cloud.userData.shared = true;
 
-  const papers = { room: ['#7fbcc6', '#8cc7cf'], attic: ['#29315e', '#303a6e'], mat: ['#efab86', '#f3b795'], desk: ['#c45f42', '#cf6a4c'] }[theme];
-  if (theme !== 'bath') for (let i = 0; i < 4; i++) {
-    const wall = plane(papers ? tex.wallpaper(...papers) : tex.tiles('#fbe39a', '#f0c65c'), S, 110, { fog: true });
-    const a = i * Math.PI / 2; wall.position.set(Math.sin(a) * -S / 2, y + 55, Math.cos(a) * -S / 2); wall.rotation.y = a;
-    const skirt = mesh(rbox(S, 9, 3, 0.4), painted(8)); skirt.position.set(Math.sin(a) * -(S / 2 - 1), y + 4.5, Math.cos(a) * -(S / 2 - 1)); skirt.rotation.y = a; skirt.castShadow = false; g.add(skirt);
+  if (theme !== 'lava') {
+    const high = many(cloud, puff, 34, () => { const t = r() * 6.28, d = r.range(95, 190), s = r.range(9, 24); return [Math.sin(t) * d, r.range(12, 85), Math.cos(t) * d, s * 1.7, s * 0.7, s, r() * 6]; }); animate.push((t) => { high.rotation.y = t * 0.004; });
   }
-  const prop = (o, x, dy, z, ry = 0, s = 1) => { o.position.set(x, y + dy, z); o.rotation.y = ry; o.scale.setScalar(s); g.add(o); return o; };
-  const toy = (k, s, c, x, dy, z, ry = 0) => prop(partModel({ k, p: [0, 0, 0], s, c }), x, dy, z, ry);
+  if (theme === 'night') { const s = new THREE.BufferGeometry(), p = []; for (let i = 0; i < 420; i++) { const t = r() * 6.28, y = r.range(0.12, 0.98), k = Math.sqrt(1 - y * y); p.push(Math.sin(t) * k * 300, y * 300, Math.cos(t) * k * 300); } s.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.add(new THREE.Points(s, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, fog: false }))); }
 
-  if (theme === 'room' || theme === 'attic') {
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(34, 64), new THREE.MeshStandardMaterial({ map: tex.rug(), roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(6, y + 0.05, 22); rug.receiveShadow = true; g.add(rug);
-    windowPane(prop, theme === 'attic');
-    for (const [x, z, ry] of [[-52, 30, 1.2], [62, 58, -2.2]]) prop(bookcase(), x, 0, z, ry);
-    const r = rng(5); for (let i = 0; i < 16; i++) { const a = r() * 6.28, d = r.range(26, 60), s = r.range(4, 7); toy('block', [s, s, s], Math.floor(r() * 8), Math.sin(a) * d, s / 2, Math.cos(a) * d, r() * 3); }
-    toy('spool', [9, 7, 9], 0, -26, 3.5, -14); toy('pencil', [2.4, 2.4, 30], 2, 24, 1.2, -18, 1.9);
-  }
-  if (theme === 'kitchen') {
-    for (const [x, z, c, s] of [[-44, 40, 5, 1], [48, 8, 0, 1.2], [-30, -44, 4, 1.1]]) prop(mug(c), x, 0, z, x, s);
-    prop(jar(), 40, 0, 50, 0, 1.2); prop(jar(), -58, 0, -4, 0, 1.4); prop(loaf(), 12, 0, -56, 0.5); prop(loaf(), -6, 0, 78, 2.7);
-  }
-  if (theme === 'attic') {
-    const bulb = new THREE.MeshBasicMaterial({ color: '#ffdf8a', fog: false });
-    for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, b = new THREE.Mesh(ball(0.6, 10), bulb); b.position.set(Math.sin(a) * 58, y + 34 + Math.abs(Math.sin(a * 5)) * 8, Math.cos(a) * 58); g.add(b); }
-  }
-  if (theme === 'mat' || theme === 'desk') {
-    toy('pencil', [2.2, 2.2, 34], 0, -56, 1.1, 24, 0.5); toy('pencil', [2.2, 2.2, 30], 5, 52, 1.1, -40, 2.3);
-    if (!clear) prop(mug(theme === 'desk' ? 4 : 5), -46, 0, -50, 2, 1.2); toy('spool', [12, 10, 12], 7, 56, 5, 22);
-    toy('book', [34, 5, 24], 4, 20, 2.5, -74, 0.2); toy('book', [30, 4, 22], 2, 22, 7, -74, -0.1); toy('block', [9, 9, 9], 1, -66, 4.5, -8, 0.4);
-  }
-  let water = null;
-  if (theme === 'bath') {
-    const tub = new THREE.Mesh(new THREE.CylinderGeometry(24, 20, 260, 64, 1, true), new THREE.MeshStandardMaterial({ map: tubTiles(), side: THREE.BackSide, roughness: 0.35 }));
-    tub.position.y = y + 130; tub.receiveShadow = true; g.add(tub); ground.visible = false;
-    const base = new THREE.Mesh(new THREE.CircleGeometry(20, 48), new THREE.MeshStandardMaterial({ color: '#e9f7f5' })); base.rotation.x = -Math.PI / 2; base.position.y = y; g.add(base);
-    water = new THREE.Group(); g.add(water);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(24, 64), new THREE.MeshStandardMaterial({ color: '#2f9fc4', transparent: true, opacity: 0.8, roughness: 0.08, metalness: 0.1 })); top.rotation.x = -Math.PI / 2; water.add(top);
-    const foam = new THREE.InstancedMesh(ball(1, 12), mat('foam', () => ({ color: '#ffffff', roughness: 0.3 })), 130), r = rng(9), M = new THREE.Matrix4();
-    for (let i = 0; i < 130; i++) { const a = r() * 6.28, d = i < 80 ? r.range(19, 22) : r.range(0, 19), s = r.range(0.25, i < 80 ? 1.3 : 0.6); M.makeScale(s, s * 0.7, s).setPosition(Math.sin(a) * d, 0, Math.cos(a) * d); foam.setMatrixAt(i, M); }
-    water.add(foam); const boat = toyBoat(); boat.position.set(1, 0, -2); water.add(boat);
-    animate.push((t) => { boat.position.y = Math.sin(t * 1.6) * 0.15; boat.rotation.set(Math.sin(t * 1.3) * 0.08, t * 0.12, Math.sin(t * 1.7) * 0.1); foam.rotation.y = t * 0.03; });
-  }
-  return {
-    group: g, water, sun,
-    update(t, focus) {
-      for (const f of animate) f(t);
-      sun.target.position.copy(focus); sun.position.set(focus.x + 16, focus.y + 42, focus.z + 20);
+  if (theme === 'city') city(g, put, r);
+  else if (theme !== 'lava') {
+    if (floor) {
+      const lawn = new THREE.Mesh(new THREE.CircleGeometry(78, 64), new THREE.MeshStandardMaterial({ map: tex.grass(), roughness: 1 })); lawn.rotation.x = -Math.PI / 2; lawn.position.y = -0.02; lawn.receiveShadow = true; g.add(lawn);
+      const edge = mesh(cyl(1, 0.55, 1, 40), mat('rock', () => ({})), 0, -15.1, 0); edge.scale.set(78, 30, 78); g.add(edge);
+      for (let i = 0; i < 26; i++) { const t = r() * 6.28, d = r.range(52, 72); put(prop('bush', r.range(12, 22)), Math.sin(t) * d, 0, Math.cos(t) * d, r() * 6); }
+    } else many(cloud, puff, 110, () => { const t = r() * 6.28, d = Math.sqrt(r()) * 170, s = r.range(14, 30); return [Math.sin(t) * d, -21 + r() * 5, Math.cos(t) * d, s * 1.6, s * 0.6, s * 1.3, r() * 6]; });
+    // Little towns drifting by in the distance.
+    for (let i = 0; i < towns; i++) {
+      const t = i / 9 * 6.28 + 0.3, d = 92 + (i % 3) * 16, s = 20 + (i % 4) * 5, isle = new THREE.Group(), land = partModel({ k: 'island', p: [0, 0, 0], s: [s, 2, s], c: 3 }); isle.add(land);
+      for (let k = 0; k < 3; k++) { const o = prop(`building_${'ABCDEFGH'[(i * 3 + k) % 8]}`, 2.9); o.position.set([-5, 4, 0][k] * s / 24, 1, [-3, -2, 5][k] * s / 24); o.rotation.y = k * 1.57; isle.add(o); }
+      for (let k = 0; k < 4; k++) { const o = prop('bush', 9); o.position.set(Math.sin(k * 1.9) * s * 0.38, 1, Math.cos(k * 1.9) * s * 0.38); isle.add(o); }
+      isle.traverse((o) => { o.castShadow = false; }); const y = r.range(-14, 22); put(isle, Math.sin(t) * d, y, Math.cos(t) * d, r() * 6); animate.push((n) => { isle.position.y = y + Math.sin(n * 0.4 + i) * 0.8; });
     }
-  };
+  }
+  let lava = null;
+  if (theme === 'lava') {
+    const wall = new THREE.CylinderGeometry(27, 23, 260, 26, 60, true), p = wall.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + (Math.sin(p.getY(i) * 0.9 + i * 1.7) + Math.sin(i * 2.9)) * 0.045; if (i % 27 && i % 27 !== 26) { p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } }
+    const rock = new THREE.Mesh(wall.toNonIndexed(), new THREE.MeshStandardMaterial({ color: '#7a4560', side: THREE.BackSide, flatShading: true, roughness: 1 })); rock.geometry.computeVertexNormals(); rock.position.y = 116; rock.receiveShadow = true; g.add(rock); wall.dispose();
+    lava = new THREE.Group(); g.add(lava); const map = tex.lava().clone(); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(4, 4); map.needsUpdate = true;
+    const top = new THREE.Mesh(new THREE.CircleGeometry(27, 48), new THREE.MeshBasicMaterial({ map, fog: false })); top.rotation.x = -Math.PI / 2; lava.add(top);
+    const glow = new THREE.PointLight('#ff6a1a', 110, 34, 1.6); glow.position.y = 3; lava.add(glow);
+    const blob = many(cyl(1, 1.2, 0.5, 9), mat('crust', () => ({ color: '#5a2a35', flatShading: true })), 16, () => { const t = r() * 6.28, d = r.range(10, 23), s = r.range(0.6, 2); return [Math.sin(t) * d, 0, Math.cos(t) * d, s, 0.6, s, r() * 6]; }); g.remove(blob); lava.add(blob);
+    const bubbles = Array.from({ length: 10 }, () => { const o = mesh(new THREE.SphereGeometry(0.6, 12, 10), lavaMat()); o.castShadow = false; lava.add(o); return [o, r() * 6.28, r.range(3, 21), r() * 3]; });
+    animate.push((t) => { map.offset.set(t * 0.012, Math.sin(t * 0.2) * 0.05); blob.rotation.y = t * 0.02; for (const [o, an, d, ph] of bubbles) { const k = ((t * 0.7 + ph) % 3) / 3; o.position.set(Math.sin(an + Math.floor((t * 0.7 + ph) / 3) * 2.1) * d, k * 0.3 - 0.2, Math.cos(an + Math.floor((t * 0.7 + ph) / 3) * 2.1) * d); o.scale.setScalar(k < 0.9 ? k * 1.2 : 0.01); } });
+  }
+  return { group: g, lava, sun, update(t, focus) { dome.position.set(focus.x, 0, focus.z); for (const f of animate) f(t); sun.target.position.copy(focus); sun.position.set(focus.x + 16, focus.y + 42, focus.z + 20); }, remove() { dispose(g); } };
 }
 
-function tubTiles() { const t = tex.tiles('#e4f6f4', '#a9dcdb').clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(22, 38); t.needsUpdate = true; return t; }
-function windowPane(prop, night) {
-  const w = new THREE.Group(), glass = new THREE.Mesh(new THREE.PlaneGeometry(56, 60), new THREE.MeshBasicMaterial({ color: night ? '#5669b8' : '#eafaff', fog: false })); w.add(glass);
-  if (night) { const moon = new THREE.Mesh(new THREE.CircleGeometry(8, 40), new THREE.MeshBasicMaterial({ color: '#fff6d4', fog: false })); moon.position.set(12, 12, 0.2); w.add(moon); }
-  else for (const [x, y, s] of [[-12, 10, 6], [-5, 12, 8], [3, 10, 5], [12, -8, 5], [18, -7, 7]]) { const c = new THREE.Mesh(new THREE.CircleGeometry(s, 24), new THREE.MeshBasicMaterial({ color: '#fff', fog: false })); c.position.set(x, y, 0.2); w.add(c); }
-  for (const [a, b, x, y] of [[62, 3, 0, 31], [66, 4, 0, -31], [3, 62, -29, 0], [3, 62, 29, 0], [2, 60, 0, 0], [58, 2, 0, 0]]) { const m = mesh(rbox(a, b, 2.4, 0.3), painted(8), x, y, 0.8); m.castShadow = false; w.add(m); }
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const c = mesh(cyl(2.4, 2.8, 72, 14), painted(night ? 6 : 0), s * (28 + i * 4), -1, 3); c.castShadow = false; w.add(c); }
-  prop(w, 10, 52, 136, Math.PI);
-}
-function bookcase() {
-  const g = new THREE.Group(), r = rng(12);
-  g.add(mesh(rbox(46, 58, 1.4, 0.3), bare(), 0, 29, -6)); for (const x of [-23, 23]) g.add(mesh(rbox(2, 60, 14, 0.4), bare(), x, 30, 0));
-  for (let s = 0; s < 4; s++) {
-    g.add(mesh(rbox(46, 1.8, 14, 0.4), bare(), 0, 1 + s * 19.4, 0));
-    if (s < 3) for (let x = -20; x < 18;) { const w = r.range(2, 4.6), h = r.range(11, 16); const b = mesh(rbox(w, h, 10, 0.3), painted(Math.floor(r() * 8)), x + w / 2, 2 + s * 19.4 + h / 2, 0); g.add(b); g.add(mesh(rbox(w * 0.7, 1, 10.1, 0.1), painted(8), x + w / 2, 2 + s * 19.4 + h * 0.75, 0)); x += w + 0.25; }
+/** A paved square ringed by a road, then two rows of shops and flats. */
+function city(g, put, r) {
+  const S = 7, U = 14; // one tile is 14 metres
+  const slab = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshStandardMaterial({ color: '#8f9ab3', roughness: 1 })); slab.rotation.x = -Math.PI / 2; slab.position.y = -0.75; g.add(slab);
+  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(U * 3.6, U * 3.6), new THREE.MeshStandardMaterial({ map: tex.paving(), roughness: 1 })); plaza.rotation.x = -Math.PI / 2; plaza.position.y = -0.01; plaza.receiveShadow = true; g.add(plaza);
+  const R = 2.3; // road ring, in tiles
+  for (let side = 0; side < 4; side++) {
+    const t = side * Math.PI / 2, at = (along, out) => [Math.sin(t) * out * U + Math.cos(t) * along * U, Math.cos(t) * out * U - Math.sin(t) * along * U];
+    for (let i = -4; i <= 4; i++) { const [x, z] = at(i, R); if (Math.abs(i) <= 1) put(prop(i ? 'road_straight' : 'road_straight_crossing', S), x, -0.72, z, t + Math.PI / 2); else if (Math.abs(i) > 2.4 && side % 2 === 0) put(prop('road_straight', S), x, -0.72, z, t + Math.PI / 2); }
+    put(prop('road_junction', S), ...((p) => [p[0], -0.72, p[1]])(at(R, R)), t);
+    for (let row = 0; row < 2; row++) for (let i = -4; i <= 4; i++) { if (row === 0 && Math.abs(i) > 3) continue; const [x, z] = at(i + row * 0.3, R + 1 + row * 1.05), o = put(prop(`building_${'ABCDEFGH'[Math.floor(r() * 8)]}`, S * (1 + row * 0.35)), x, -0.72, z, t + Math.PI); if (row) o.traverse((m) => { m.castShadow = false; }); }
+    for (const [n, al, out, ry, k] of [['streetlight', -1.45, 1.7, 0, 6.5], ['streetlight', 1.45, 1.7, 0, 6.5], ['trafficlight_A', 1.72, 1.72, 0.8, 6], ['bench', -0.5, 1.68, 0, 7], ['firehydrant', 0.7, 1.7, 0, 6], ['bush', 1, 1.68, 0, 7], ['bush', -1, 1.68, 0, 7]]) { const [x, z] = at(al, out); put(prop(n, k), x, 0, z, t + ry + Math.PI); }
+    const [cx, cz] = at([-0.7, 0.9, -1.2, 0.4][side], R + 0.13); put(prop(['car_taxi', 'car_sedan', 'car_police', 'car_hatchback'][side], 6.2), cx, 0.4, cz, t + Math.PI / 2);
   }
-  return g;
 }
-function mug(c) {
-  const g = new THREE.Group(); g.add(mesh(cyl(9, 8.4, 20, 48), painted(c), 0, 10, 0), mesh(cyl(9.1, 9.05, 3, 48), painted(8), 0, 15, 0), mesh(cyl(8.2, 8.2, 0.3, 48), mat('tea', () => ({ color: '#7a4322', roughness: 0.2 })), 0, 20, 0));
-  const ear = mesh(new THREE.TorusGeometry(5, 1.3, 16, 40), painted(c), 10, 10, 0); g.add(ear); return g;
-}
-function jar() {
-  const g = new THREE.Group(); g.add(mesh(cyl(7.5, 7.5, 17, 40), mat('jamjar', () => ({ color: '#b51237', roughness: 0.1 })), 0, 8.5, 0), mesh(cyl(7, 7.5, 2, 40), mat('jamjar', () => ({})), 0, 18, 0), mesh(cyl(7.6, 7.6, 3, 40), mat('lid', () => ({ map: tex.gingham(), roughness: 0.9 })), 0, 20.5, 0), mesh(cyl(7.6, 7.6, 7, 40), painted(8), 0, 8.5, 0));
-  return g;
-}
-function loaf() { const g = new THREE.Group(), crust = mat('crust', () => ({ color: '#b87434', roughness: 1 })), crumb = mat('crumb', () => ({ color: '#f4dcab', roughness: 1 })); g.add(mesh(rbox(34, 14, 15, 5), crust, 0, 7, 0)); for (let i = 0; i < 3; i++) { const s = mesh(rbox(2.4, 13, 14, 1.1), crumb, 21 + i * 4, 6 - i * 0.6, 0); s.rotation.z = -0.25 - i * 0.35; g.add(s); } return g; }
-function toyBoat() { const g = new THREE.Group(), hull = mesh(cyl(1.5, 1, 1.1, 24), painted(0)); hull.scale.z = 1.8; g.add(hull, mesh(rbox(1.6, 1.1, 1.8, 0.2), painted(8), 0, 1, -0.5), mesh(cyl(0.35, 0.35, 1.2, 16), painted(2), 0, 2, -0.5)); return g; }

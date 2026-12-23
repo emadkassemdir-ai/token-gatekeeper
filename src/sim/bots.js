@@ -30,9 +30,9 @@ export class PathBot {
     }
     b.move.x = dx; b.move.z = dz; b.releaseJump();
 
-    // Hop a spoon that is about to sweep through us.
+    // Hop a spinner that is about to sweep through us.
     for (const s of this.world.solids) {
-      if (s.kind !== 'spoon' || Math.abs(s.pos.y - b.pos.y - 0.4) > 1) continue;
+      if (s.kind !== 'spinner' || Math.abs(s.pos.y - b.pos.y - 0.4) > 1) continue;
       const rx = b.pos.x - s.pos.x, rz = b.pos.z - s.pos.z, r = Math.hypot(rx, rz);
       if (r > s.half.z + 0.6 || r < 0.6) continue;
       const beam = 2 * Math.atan2(s.quat.y, s.quat.w), me = Math.atan2(rx, rz);
@@ -77,7 +77,7 @@ export class PathBot {
   }
 }
 
-/** Jam tag brain: chase when sticky, run when not. */
+/** Bomb tag brain: chase when holding the bomb, run when not. */
 export class TagBot {
   constructor(id, body, rand) { this.id = id; this.body = body; this.rand = rand; this.turn = 0; this.stuck = 0; this.drift = rand.range(-1, 1); this.nextDrift = 0; }
   think(dt, holder, players, limit) {

@@ -65,7 +65,7 @@ export class Room {
         if (m.k !== 'hello') return;
         if (this.people.size + 1 >= ROOM_MAX) { c.send({ k: 'full' }); setTimeout(() => c.close(), 300); return; }
         id = 'g' + Math.random().toString(36).slice(2, 8);
-        const person = { id, name: text(m.name, 16) || 'Peg', look: cleanLook(m.look) };
+        const person = { id, name: text(m.name, 16) || 'Player', look: cleanLook(m.look) };
         c.send({ k: 'welcome', id });
         c.send({ k: 'join', p: { id: 'host', name: this.me.name, look: this.me.look } });
         for (const p of this.people.values()) c.send({ k: 'join', p });
@@ -86,10 +86,10 @@ export class Room {
   }
 
   receive(m) {
-    if (m.k === 'join' && m.p) { const p = { id: String(m.p.id), name: text(m.p.name, 16) || 'Peg', look: cleanLook(m.p.look) }; if (p.id !== this.id) { this.people.set(p.id, p); this.on.join?.(p); } }
+    if (m.k === 'join' && m.p) { const p = { id: String(m.p.id), name: text(m.p.name, 16) || 'Player', look: cleanLook(m.p.look) }; if (p.id !== this.id) { this.people.set(p.id, p); this.on.join?.(p); } }
     else if (m.k === 'leave') { const p = this.people.get(m.id); this.people.delete(m.id); if (p) this.on.leave?.(p); }
     else if (m.k === 'st') { const s = cleanState(m.s); if (s && m.id !== this.id) this.on.state?.(m.id, s); }
-    else if (m.k === 'chat') { const t = text(m.t, 120); if (t && m.id !== this.id) this.on.chat?.(this.people.get(m.id)?.name || 'Peg', t); }
+    else if (m.k === 'chat') { const t = text(m.t, 120); if (t && m.id !== this.id) this.on.chat?.(this.people.get(m.id)?.name || 'Player', t); }
     else this.on[m.k]?.(m);
   }
   send(m, except) { for (const [id, c] of this.links) if (id !== except && c.open) c.send(m); }
